@@ -737,6 +737,25 @@ af_final = AlphaAF(alpha_rot, cl_rot, cd_rot, "NACA 4412 w/ rotation", 5e4, 0.0)
 write_af("naca4412.dat", af_final)
 ```
 
+## NeuralFoil Airfoils
+
+Instead of tabulating lift and drag beforehand, the airfoil data can be computed while solving by [NeuralFoil](https://github.com/byuflowlab/NeuralFoil.jl), a neural network trained on XFOIL.  The airfoil is then given by its shape, and NeuralFoil is called at each angle of attack the solver tries, at the section's Reynolds number.  Reynolds number effects come for free, and there are no tables to build or to keep consistent with the geometry.
+
+The `NeuralFoilAF` type lives in a package extension, so NeuralFoil is only needed if you use it.  Install it once with `] add NeuralFoil`, and load it alongside CCBlade:
+
+```@example nf
+using CCBlade
+using NeuralFoil
+```
+
+NeuralFoil describes an airfoil by its Kulfan (CST) parameters: 8 weights for each surface, a leading edge weight, and the trailing edge thickness (normalized by chord).  These can be given directly:
+
+```julia
+af = NeuralFoilAF(upper_weights, lower_weights, leading_edge_weight, TE_thickness)
+```
+
+The keyword arguments of `NeuralFoilAF` select the network size (`model_size`, from "xxsmall" to "xxxlarge", default "xlarge") and the transition model (`n_crit`, `xtr_upper`, `xtr_lower`).  Each airfoil holds the network's parameters; airfoils that use the same network can share one copy with `net_cache=af.net`.
+
 
 
 

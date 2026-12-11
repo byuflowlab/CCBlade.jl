@@ -1069,3 +1069,50 @@ using FillArrays
     end
 
 end
+
+
+using NeuralFoil
+
+@testset "NeuralFoil airfoils" begin
+
+x, y = NeuralFoil.naca4(4.0, 4.0, 12.0)  # NACA 4412
+kulfan = NeuralFoil.get_kulfan_parameters([x y])
+net = NetParameters(model_size="xlarge")
+
+
+# --- construction -----
+
+af = NeuralFoilAF(kulfan; net_cache=net)
+@test af.kulfan === kulfan
+@test af.net === net
+@test NeuralFoilAF(kulfan).net.weights == net.weights  # "xlarge" by default
+@test (af.n_crit, af.xtr_upper, af.xtr_lower) == (9.0, 1.0, 1.0)
+
+af4 = NeuralFoilAF(kulfan.upper_weights, kulfan.lower_weights, kulfan.leading_edge_weight[1], kulfan.TE_thickness[1];
+    net_cache=net)
+@test afeval(af4, 0.1, 1e6, 0.0) == afeval(af, 0.1, 1e6, 0.0)
+
+@test_throws ErrorException NeuralFoilAF(zeros(6), zeros(6), 0.0, 0.0)
+@test_throws ErrorException NeuralFoilAF(zeros(8), zeros(6), 0.0, 0.0)
+@test_throws ErrorException NeuralFoilAF(zeros(6), zeros(8), 0.0, 0.0)
+
+
+# --- evaluation -----
+
+# NeuralFoil called directly, with the default transition model and network and with others
+alpha = [-12.0, -5.0, 0.0, 4.0, 10.0, 16.0]
+Re = [1e5, 1e6]
+for kw in [(; net_cache=net), (; n_crit=5.0, xtr_upper=0.3, xtr_lower=0.7, model_size="xxsmall")]
+    afraw = NeuralFoilAF(kulfan; kw...)
+    outputs = get_aero_from_kulfan_parameters(kulfan, alpha, Re; kw...)
+    for j = 1:length(Re), i = 1:length(alpha)
+        cl, cd = afeval(afraw, alpha[i]*pi/180, Re[j], 0.0)
+        @test isapprox(cl, outputs.cl[i, j], rtol=1e-14)
+        @test isapprox(cd, outputs.cd[i, j], rtol=1e-14)
+    end
+end
+
+# incompressible
+@test afeval(af, 0.1, 1e6, 0.5) == afeval(af, 0.1, 1e6, 0.0)
+
+end

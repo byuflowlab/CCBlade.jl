@@ -227,6 +227,12 @@ and all three (angle of attack, Reynolds number, Mach number):
 AlphaReMachAF
 ```
 
+Instead of tabulated data, the coefficients can be computed from the airfoil's shape by NeuralFoil (see [NeuralFoil Airfoils](@ref)):
+
+```@docs
+NeuralFoilAF
+```
+
 More generally the user can provide any function of the form `cl, cd = af(alpha, Re Mach)` or can create their own subtypes of `AFType` to be used by CCBlade.
 
 ## Airfoil Files

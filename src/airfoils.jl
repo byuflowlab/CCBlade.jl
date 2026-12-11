@@ -2,7 +2,7 @@
 
 using Printf: @printf
 
-export afeval, AFType, SimpleAF, AlphaAF, AlphaMachAF, AlphaReAF, AlphaReMachAF
+export afeval, AFType, SimpleAF, AlphaAF, AlphaMachAF, AlphaReAF, AlphaReMachAF, NeuralFoilAF
 export read_AlphaAF, read_AlphaReAF, read_AlphaMachAF, read_AlphaReMachAF, write_af
 export mach_correction, MachCorrection, PrandtlGlauert
 export re_correction, ReCorrection, SkinFriction, LaminarSkinFriction, TurbulentSkinFriction
@@ -461,6 +461,46 @@ function write_af(filenames, af::AlphaReMachAF; radians=true)
     end
 
     return nothing
+end
+
+# ---------------
+
+"""
+    NeuralFoilAF(upper_weights, lower_weights, leading_edge_weight, TE_thickness; kwargs...)
+    NeuralFoilAF(kulfan_parameters::NeuralFoil.KulfanParameters; kwargs...)
+
+Airfoil whose lift and drag are computed by [NeuralFoil](https://github.com/byuflowlab/NeuralFoil.jl) instead of interpolated from a table.
+NeuralFoil is called at each angle of attack the solver tries, at the section's Reynolds number
+(which CCBlade, as for any airfoil, computes from the inflow velocity without induction).
+The airfoil is given by its shape: the Kulfan (CST) parameters NeuralFoil takes.
+Available after `using NeuralFoil` (a package extension, so NeuralFoil is not a dependency of CCBlade).
+
+NeuralFoil is incompressible: Mach number is ignored (use the `mach` correction in [`Rotor`](@ref) if needed).
+The Reynolds number comes from `rho`, `mu`, and the chord, so `mu` must be set in the [`OperatingPoint`](@ref).
+
+**Arguments**
+- `upper_weights::Vector{Float64}`: Kulfan weights of the upper surface (length 8)
+- `lower_weights::Vector{Float64}`: Kulfan weights of the lower surface (length 8)
+- `leading_edge_weight::Float64`: Kulfan leading edge modification weight
+- `TE_thickness::Float64`: trailing edge thickness, normalized by chord
+
+or
+
+- `kulfan_parameters::NeuralFoil.KulfanParameters`: the four inputs above
+
+**Keyword Arguments**
+- `model_size::String`: NeuralFoil model size: "xxsmall", "xsmall", "small", "medium", "large", "xlarge" (default), "xxlarge", or "xxxlarge"
+- `n_crit::Float64`: critical amplification factor of the e^n transition model (default 9.0)
+- `xtr_upper::Float64`: forced transition location on the upper surface, x/c (default 1.0)
+- `xtr_lower::Float64`: forced transition location on the lower surface, x/c (default 1.0)
+- `net_cache::NeuralFoil.NetParameters`: network parameters to share between airfoils; loaded for `model_size` if not given
+"""
+struct NeuralFoilAF{TK, TN, TF} <: AFType
+    kulfan::TK  # NeuralFoil.KulfanParameters
+    net::TN  # NeuralFoil.NetParameters
+    n_crit::TF
+    xtr_upper::TF
+    xtr_lower::TF
 end
 
 #####################################
