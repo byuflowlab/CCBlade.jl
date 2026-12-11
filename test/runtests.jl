@@ -1099,6 +1099,7 @@ af = NeuralFoilAF(kulfan; net_cache=net)
 @test af.net === net
 @test NeuralFoilAF(kulfan).net.weights == net.weights  # "xlarge" by default
 @test (af.n_crit, af.xtr_upper, af.xtr_lower) == (9.0, 1.0, 1.0)
+@test (af.scale, af.alpha_offset) == (1.0, 0.0)
 
 af4 = NeuralFoilAF(kulfan.upper_weights, kulfan.lower_weights, kulfan.leading_edge_weight[1], kulfan.TE_thickness[1];
     net_cache=net)
@@ -1135,5 +1136,56 @@ end
 
 # incompressible
 @test afeval(af, 0.1, 1e6, 0.5) == afeval(af, 0.1, 1e6, 0.0)
+
+# an airfoil normalized to fit: NeuralFoil at its own angle of attack and Reynolds number, referred to the section's chord
+afnorm = NeuralFoilAF(kulfan; scale=0.8, alpha_offset=0.05, net_cache=net)
+for a in [-0.2, 0.1]
+    cl, cd = afeval(afnorm, a, 1e6, 0.0)
+    clown, cdown = afeval(af, a + 0.05, 1e6/0.8, 0.0)
+    @test isapprox(cl, clown/0.8, rtol=1e-14)
+    @test isapprox(cd, cdown/0.8, rtol=1e-14)
+end
+
+
+# --- rotor (APC thin electric 10 x 5 from the tutorial) -----
+
+Rtip = 10/2.0 * 0.0254
+Rhub = 0.10*Rtip
+B = 2
+rotor = Rotor(Rhub, Rtip, B)
+
+propgeom = [
+0.15   0.130   32.76
+0.25   0.173   33.54
+0.35   0.197   25.64
+0.45   0.200   20.27
+0.55   0.186   17.05
+0.65   0.160   14.87
+0.75   0.128   13.39
+0.85   0.096   12.25
+0.95   0.061   10.19
+]
+r = propgeom[:, 1] * Rtip
+chord = propgeom[:, 2] * Rtip
+theta = propgeom[:, 3] * pi/180
+
+rho = 1.225
+mu = 1.81e-5
+Omega = 5400.0*pi/30
+n = Omega/(2*pi)
+D = 2*Rtip
+
+# a blade of airfoils normalized to fit is the blade of the normalized airfoils: chord over scale, turned by alpha_offset
+scale = 0.9
+alpha_offset = 2*pi/180
+afnorm = NeuralFoilAF(kulfan; scale=scale, alpha_offset=alpha_offset, net_cache=net)
+sectionsnorm = Section.(r, chord, theta, Ref(afnorm))
+sectionsown = Section.(r, chord/scale, theta .+ alpha_offset, Ref(af))
+Vinf = 0.4 * D * n
+ops = simple_op.(Vinf, Omega, r, rho; mu=mu)
+T, Q = thrusttorque(rotor, sectionsnorm, solve.(Ref(rotor), sectionsnorm, ops))
+Town, Qown = thrusttorque(rotor, sectionsown, solve.(Ref(rotor), sectionsown, ops))
+@test isapprox(T, Town, rtol=1e-10)
+@test isapprox(Q, Qown, rtol=1e-10)
 
 end

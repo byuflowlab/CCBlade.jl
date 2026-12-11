@@ -756,6 +756,8 @@ af = NeuralFoilAF(upper_weights, lower_weights, leading_edge_weight, TE_thicknes
 
 The keyword arguments of `NeuralFoilAF` select the network size (`model_size`, from "xxsmall" to "xxxlarge", default "xlarge") and the transition model (`n_crit`, `xtr_upper`, `xtr_lower`).  Each airfoil holds the network's parameters; airfoils that use the same network can share one copy with `net_cache=af.net`.
 
+NeuralFoil takes an airfoil normalized to put its leading edge at the origin and its trailing edge at (1, 0).  An airfoil that had to be turned or scaled to normalize it before its Kulfan parameters were fit (one whose chord line, from leading edge to trailing edge, is not the line the section's twist is measured from, or is not the section's chord long) keeps the section's twist and chord with the keyword arguments `alpha_offset`, the angle (rad) it was turned counterclockwise, and `scale`, the factor it was scaled by.  NeuralFoil is then run at an angle of attack of ``\alpha`` + `alpha_offset` and a Reynolds number of ``Re``/`scale`, and its coefficients, which refer to the normalized airfoil's chord, are divided by `scale` to refer to the section's.  These are the `rotation_angle` (in degrees, where `alpha_offset` is in radians) and the `scale_factor` that [AeroSandbox](https://github.com/peterdsharpe/AeroSandbox)'s `Airfoil.normalize` returns.
+
 
 
 

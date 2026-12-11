@@ -478,6 +478,10 @@ Available after `using NeuralFoil` (a package extension, so NeuralFoil is not a 
 NeuralFoil is incompressible: Mach number is ignored (use the `mach` correction in [`Rotor`](@ref) if needed).
 The Reynolds number comes from `rho`, `mu`, and the chord, so `mu` must be set in the [`OperatingPoint`](@ref).
 
+NeuralFoil takes an airfoil normalized to put its leading edge at (0, 0) and its trailing edge at (1, 0).
+If the airfoil had to be turned or scaled to normalize it, `alpha_offset` and `scale` say how,
+and NeuralFoil's results are referred back to the section's angle of attack and chord.
+
 **Arguments**
 - `upper_weights::Vector{Float64}`: Kulfan weights of the upper surface (length 8)
 - `lower_weights::Vector{Float64}`: Kulfan weights of the lower surface (length 8)
@@ -493,6 +497,8 @@ or
 - `n_crit::Float64`: critical amplification factor of the e^n transition model (default 9.0)
 - `xtr_upper::Float64`: forced transition location on the upper surface, x/c (default 1.0)
 - `xtr_lower::Float64`: forced transition location on the lower surface, x/c (default 1.0)
+- `scale::Float64`: factor the airfoil, in units of the section's chord, was scaled by to make its chord 1 (default 1.0): NeuralFoil is run at a Reynolds number of `Re/scale`, and its lift and drag coefficients are divided by `scale`
+- `alpha_offset::Float64`: angle (rad) the airfoil was turned counterclockwise to bring its trailing edge to (1, 0) (default 0.0): NeuralFoil is run at an angle of attack of `alpha + alpha_offset`
 - `net_cache::NeuralFoil.NetParameters`: network parameters to share between airfoils; loaded for `model_size` if not given
 """
 struct NeuralFoilAF{TK, TN, TF} <: AFType
@@ -501,6 +507,8 @@ struct NeuralFoilAF{TK, TN, TF} <: AFType
     n_crit::TF
     xtr_upper::TF
     xtr_lower::TF
+    scale::TF
+    alpha_offset::TF
 end
 
 #####################################
