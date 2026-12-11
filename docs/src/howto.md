@@ -768,6 +768,127 @@ The keyword arguments of `NeuralFoilAF` select the network size (`model_size`, f
 
 NeuralFoil takes an airfoil normalized to put its leading edge at the origin and its trailing edge at (1, 0).  An airfoil that had to be turned or scaled to normalize it before its Kulfan parameters were fit (one whose chord line, from leading edge to trailing edge, is not the line the section's twist is measured from, or is not the section's chord long) keeps the section's twist and chord with the keyword arguments `alpha_offset`, the angle (rad) it was turned counterclockwise, and `scale`, the factor it was scaled by.  NeuralFoil is then run at an angle of attack of ``\alpha`` + `alpha_offset` and a Reynolds number of ``Re``/`scale`, and its coefficients, which refer to the normalized airfoil's chord, are divided by `scale` to refer to the section's.  These are the `rotation_angle` (in degrees, where `alpha_offset` is in radians) and the `scale_factor` that [AeroSandbox](https://github.com/peterdsharpe/AeroSandbox)'s `Airfoil.normalize` returns.
 
+We will simulate the same APC thin electric 10 x 5 propeller as in the [Quick Start](tutorial.md), with the NACA 4412 above at every section.
+
+```@example nf
+Rtip = 10/2.0 * 0.0254  # inches to meters
+Rhub = 0.10*Rtip
+B = 2  # number of blades
+
+rotor = Rotor(Rhub, Rtip, B)
+
+propgeom = [
+0.15   0.130   32.76
+0.20   0.149   37.19
+0.25   0.173   33.54
+0.30   0.189   29.25
+0.35   0.197   25.64
+0.40   0.201   22.54
+0.45   0.200   20.27
+0.50   0.194   18.46
+0.55   0.186   17.05
+0.60   0.174   15.97
+0.65   0.160   14.87
+0.70   0.145   14.09
+0.75   0.128   13.39
+0.80   0.112   12.84
+0.85   0.096   12.25
+0.90   0.081   11.37
+0.95   0.061   10.19
+1.00   0.041   8.99
+]
+
+r = propgeom[:, 1] * Rtip
+chord = propgeom[:, 2] * Rtip
+theta = propgeom[:, 3] * pi/180
+
+sections = Section.(r, chord, theta, Ref(af))
+nothing # hide
+```
+
+Because NeuralFoil uses the Reynolds number, the operating point needs the viscosity (its default of 1.0 only suits airfoil data that does not vary with Reynolds number).
+
+```@example nf
+rho = 1.225
+mu = 1.81e-5
+Omega = 5400*pi/30
+n = Omega/(2*pi)
+D = 2*Rtip
+
+nJ = 20
+J = range(0.1, 0.6, length=nJ)
+CT = zeros(nJ)
+CQ = zeros(nJ)
+eff = zeros(nJ)
+
+for i = 1:nJ
+    local Vinf = J[i] * D * n
+    local op = simple_op.(Vinf, Omega, r, rho; mu=mu)
+    outputs = solve.(Ref(rotor), sections, op)
+    T, Q = thrusttorque(rotor, sections, outputs)
+    eff[i], CT[i], CQ[i] = nondim(T, Q, Vinf, Omega, rho, rotor, "propeller")
+end
+nothing # hide
+```
+
+The sections of this small propeller operate between Reynolds numbers of about 12,000 and 68,000, where the transition model matters.  With the default `n_crit = 9` (a quiet wind tunnel) NeuralFoil predicts laminar separation and high drag, and the thrust is below the experimental data.  A lower `n_crit`, for the more disturbed flow a propeller sees, is closer:
+
+```@example nf
+af5 = NeuralFoilAF(af.kulfan; n_crit=5.0, net_cache=af.net)
+sections5 = Section.(r, chord, theta, Ref(af5))
+
+CT5 = zeros(nJ)
+CQ5 = zeros(nJ)
+for i = 1:nJ
+    local Vinf = J[i] * D * n
+    local op = simple_op.(Vinf, Omega, r, rho; mu=mu)
+    outputs = solve.(Ref(rotor), sections5, op)
+    T, Q = thrusttorque(rotor, sections5, outputs)
+    _, CT5[i], CQ5[i] = nondim(T, Q, Vinf, Omega, rho, rotor, "propeller")
+end
+nothing # hide
+```
+
+```julia
+using PyPlot
+
+exp = [
+0.113   0.0912   0.0381   0.271
+0.145   0.0890   0.0386   0.335
+0.174   0.0864   0.0389   0.387
+0.200   0.0834   0.0389   0.429
+0.233   0.0786   0.0387   0.474
+0.260   0.0734   0.0378   0.505
+0.291   0.0662   0.0360   0.536
+0.316   0.0612   0.0347   0.557
+0.346   0.0543   0.0323   0.580
+0.375   0.0489   0.0305   0.603
+0.401   0.0451   0.0291   0.620
+0.432   0.0401   0.0272   0.635
+0.466   0.0345   0.0250   0.644
+0.493   0.0297   0.0229   0.640
+0.519   0.0254   0.0210   0.630
+0.548   0.0204   0.0188   0.595
+0.581   0.0145   0.0162   0.520
+]
+
+figure()
+plot(J, CT5, color="#3F90DA", label=L"C_T" * ", n_crit = 5")
+plot(J, CT, color="#3F90DA", dashes=(6, 4), label=L"C_T" * ", n_crit = 9")
+plot(J, CQ5*2*pi, color="#BD1F01", label=L"C_P" * ", n_crit = 5")
+plot(J, CQ*2*pi, color="#BD1F01", dashes=(6, 4), label=L"C_P" * ", n_crit = 9")
+plot(exp[:, 1], exp[:, 2], "ko", markersize=5, markerfacecolor="none", label="experimental")
+plot(exp[:, 1], exp[:, 3], "ko", markersize=5, markerfacecolor="none")
+xlim(0.1, 0.6)
+ylim(-0.01, 0.1)
+xlabel(L"J")
+grid(color="#cccccc", linewidth=0.4)
+legend(loc="upper right", handlelength=3.5)
+savefig("nf-ctcp.svg")
+```
+
+![](nf-ctcp.svg)
+
 ### Range of validity
 
 NeuralFoil's training covers moderate angles of attack: for this airfoil at a Reynolds number of 50,000, its analysis confidence is 0.80 at 15 degrees, 0.86 at 20, 0.19 at 25, and 0 at 30.  Beyond that its outputs are not meaningful (for example, a drag coefficient of 0.04 at 90 degrees), yet the solver needs the full range from ``-\pi`` to ``\pi``: at the root, in hover, at low advance ratios, and while bracketing the inflow angle.  As with tabulated data extended by [`viterna`](@ref), the coefficients are therefore carried past stall.  `NeuralFoilAF` follows the approach of [AeroSandbox](https://github.com/peterdsharpe/AeroSandbox), which NeuralFoil's author uses with it: NeuralFoil's coefficients are blended into those of the 360 degree model of Truong[^1], with its coefficients for the NACA 0012.  The blend weight is
