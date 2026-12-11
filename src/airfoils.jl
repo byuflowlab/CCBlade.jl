@@ -468,11 +468,13 @@ end
 """
     NeuralFoilAF(upper_weights, lower_weights, leading_edge_weight, TE_thickness; kwargs...)
     NeuralFoilAF(kulfan_parameters::NeuralFoil.KulfanParameters; kwargs...)
+    NeuralFoilAF(coordinates::AbstractMatrix; kwargs...)
 
 Airfoil whose lift and drag are computed by [NeuralFoil](https://github.com/byuflowlab/NeuralFoil.jl) instead of interpolated from a table.
 NeuralFoil is called at each angle of attack the solver tries, at the section's Reynolds number
 (which CCBlade, as for any airfoil, computes from the inflow velocity without induction).
 The airfoil is given by its shape: the Kulfan (CST) parameters NeuralFoil takes.
+Normalized coordinates can be given instead, and are fit with Kulfan parameters by NeuralFoil.
 Available after `using NeuralFoil` (a package extension, so NeuralFoil is not a dependency of CCBlade).
 
 NeuralFoil is incompressible: Mach number is ignored (use the `mach` correction in [`Rotor`](@ref) if needed).
@@ -491,6 +493,10 @@ and NeuralFoil's results are referred back to the section's angle of attack and 
 or
 
 - `kulfan_parameters::NeuralFoil.KulfanParameters`: the four inputs above
+
+or
+
+- `coordinates::AbstractMatrix`: [x y] airfoil coordinates, counterclockwise from the upper surface trailing edge, normalized as NeuralFoil's fit takes them: an odd number of points with the leading edge in the middle at (0, 0), and the trailing edge (midway between the first and last points) at (1, 0), within 0.001 (otherwise the fit is of another airfoil, and `NeuralFoilAF` warns)
 
 **Keyword Arguments**
 - `model_size::String`: NeuralFoil model size: "xxsmall", "xsmall", "small", "medium", "large", "xlarge" (default), "xxlarge", or "xxxlarge"

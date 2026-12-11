@@ -1118,6 +1118,30 @@ end
 @test e isa MethodError
 @test !occursin("using NeuralFoil", sprint(showerror, e))
 
+# fit to coordinates, which must be normalized: the fit only shifts and scales x
+coordinates = [x*1.0005 y]  # within tolerance, so the fit rescales it
+coordinatescopy = copy(coordinates)
+afcoord = @test_logs min_level=Base.CoreLogging.Warn NeuralFoilAF(coordinates; net_cache=net)
+@test coordinates == coordinatescopy  # not normalized in place
+@test afcoord.kulfan.upper_weights == NeuralFoil.get_kulfan_parameters(copy(coordinates)).upper_weights
+@test isapprox(afcoord.kulfan.upper_weights, kulfan.upper_weights, rtol=1e-3)
+@test isapprox(afcoord.kulfan.lower_weights, kulfan.lower_weights, rtol=1e-3)
+
+turned = [x y] * [cosd(5) -sind(5); sind(5) cosd(5)]  # turned 5 deg clockwise
+@test_logs (:warn, r"normalized") NeuralFoilAF(turned; net_cache=net)
+@test_logs (:warn, r"normalized") NeuralFoilAF([x y]*0.5; net_cache=net)
+@test_logs (:warn, r"normalized") NeuralFoilAF([x y .+ 0.01]; net_cache=net)
+@test_logs (:warn, r"normalized") NeuralFoilAF([x y + 0.01*x]; net_cache=net)  # trailing edge raised
+@test_logs (:warn, r"normalized") NeuralFoilAF([x y + 0.01*(1 .- x)]; net_cache=net)  # leading edge raised
+@test_logs (:warn, r"normalized") NeuralFoilAF([0.01 .+ 0.99*x y]; net_cache=net)  # leading edge moved back
+xblunt, yblunt = NeuralFoil.naca4(4.0, 4.0, 12.0; blunt_te=true)
+afblunt = @test_logs min_level=Base.CoreLogging.Warn NeuralFoilAF([xblunt yblunt]; net_cache=net)
+@test afblunt.kulfan.TE_thickness[1] > 0.002  # the trailing edge gap is fine
+
+# an even number of points, here the leading edge twice, which NeuralFoil's fit cannot split (it may throw)
+evenpoints = [x y][[1:81; 81:161], :]
+@test_logs (:warn, r"normalized") try NeuralFoilAF(evenpoints; net_cache=net) catch end
+
 
 # --- evaluation -----
 

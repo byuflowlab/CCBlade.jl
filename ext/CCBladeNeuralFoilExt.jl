@@ -54,6 +54,42 @@ function CCBlade.NeuralFoilAF(upper_weights, lower_weights, leading_edge_weight,
     return NeuralFoilAF(kulfan_parameters; kwargs...)
 end
 
+function CCBlade.NeuralFoilAF(coordinates::AbstractMatrix; kwargs...)
+    warn_unless_normalized(coordinates)
+
+    # the fit normalizes the coordinates it is given in place
+    kulfan_parameters = NeuralFoil.get_kulfan_parameters(copy(coordinates))
+    return NeuralFoilAF(kulfan_parameters; kwargs...)
+end
+
+
+"""
+(private) Warn unless the coordinates are normalized as NeuralFoil's fit takes them: an odd number of points, the
+middle one the leading edge at (0, 0), and the trailing edge, midway between the first and last points, at (1, 0).
+The fit only shifts and scales x to [0, 1], so it fits a turned or offset airfoil as another airfoil, and it does
+not keep the scale.  The tolerance is 0.06 deg in angle and 0.1% in chord; points ahead of the leading edge, as in
+cambered NACA sections, are fine.
+"""
+function warn_unless_normalized(coordinates; tol=1e-3)
+
+    n = size(coordinates, 1)
+    xle = coordinates[div(n + 1, 2), 1]
+    yle = coordinates[div(n + 1, 2), 2]
+    xte = (coordinates[1, 1] + coordinates[n, 1])/2
+    yte = (coordinates[1, 2] + coordinates[n, 2])/2
+
+    if iseven(n) || max(abs(xle), abs(yle), abs(xte - 1), abs(yte)) > tol
+        @warn "NeuralFoil's fit takes normalized coordinates: an odd number of points, the middle one (the leading " *
+            "edge) at (0, 0), and the trailing edge (midway between the first and last points) at (1, 0).  " *
+            "These have $n points, the middle one at ($xle, $yle), and the trailing edge at ($xte, $yte), " *
+            "so the fit, or the chord NeuralFoil's coefficients refer to, will be wrong.  Normalize or resample " *
+            "the airfoil, or fit its Kulfan parameters elsewhere and give the turn and scale that normalized it " *
+            "with alpha_offset and scale."
+    end
+
+    return nothing
+end
+
 
 # ------ evaluation -------
 

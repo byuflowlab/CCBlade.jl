@@ -754,6 +754,16 @@ NeuralFoil describes an airfoil by its Kulfan (CST) parameters: 8 weights for ea
 af = NeuralFoilAF(upper_weights, lower_weights, leading_edge_weight, TE_thickness)
 ```
 
+or fit to coordinates, here those of the NACA 4412 that NeuralFoil generates:
+
+```@example nf
+x, y = NeuralFoil.naca4(4.0, 4.0, 12.0)  # max camber (%), its location (tenths of chord), thickness (%)
+af = NeuralFoilAF([x y])
+af.kulfan
+```
+
+The coordinates go counterclockwise from the upper surface trailing edge, and must be normalized as NeuralFoil's fit takes them: an odd number of points with the leading edge in the middle, at (0, 0), and the trailing edge (midway between the first and last points) at (1, 0), within 0.001.  Otherwise the fit, and so NeuralFoil's coefficients, are those of another airfoil, because the fit only shifts and scales the airfoil's x coordinates: a turned or offset airfoil is fit as another airfoil, and the scale is lost.  `NeuralFoilAF` warns when the coordinates are not normalized.  Coordinates can be read from a Selig format file with `NeuralFoil.get_coordinates_from_file`.  An airfoil that is not normalized can be normalized and fit elsewhere (for example with AeroSandbox) and given by its Kulfan parameters, with the `alpha_offset` and `scale` described below.
+
 The keyword arguments of `NeuralFoilAF` select the network size (`model_size`, from "xxsmall" to "xxxlarge", default "xlarge") and the transition model (`n_crit`, `xtr_upper`, `xtr_lower`).  Each airfoil holds the network's parameters; airfoils that use the same network can share one copy with `net_cache=af.net`.
 
 NeuralFoil takes an airfoil normalized to put its leading edge at the origin and its trailing edge at (1, 0).  An airfoil that had to be turned or scaled to normalize it before its Kulfan parameters were fit (one whose chord line, from leading edge to trailing edge, is not the line the section's twist is measured from, or is not the section's chord long) keeps the section's twist and chord with the keyword arguments `alpha_offset`, the angle (rad) it was turned counterclockwise, and `scale`, the factor it was scaled by.  NeuralFoil is then run at an angle of attack of ``\alpha`` + `alpha_offset` and a Reynolds number of ``Re``/`scale`, and its coefficients, which refer to the normalized airfoil's chord, are divided by `scale` to refer to the section's.  These are the `rotation_angle` (in degrees, where `alpha_offset` is in radians) and the `scale_factor` that [AeroSandbox](https://github.com/peterdsharpe/AeroSandbox)'s `Airfoil.normalize` returns.
