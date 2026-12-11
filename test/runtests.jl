@@ -1071,6 +1071,18 @@ using FillArrays
 end
 
 
+@testset "NeuralFoil not loaded" begin
+    # NeuralFoilAF's constructors are in the extension, and the error says how to load it
+    e = try
+        NeuralFoilAF(zeros(8), zeros(8), 0.0, 0.0)
+    catch err
+        err
+    end
+    @test e isa MethodError
+    @test occursin("using NeuralFoil", sprint(showerror, e))
+end
+
+
 using NeuralFoil
 
 @testset "NeuralFoil airfoils" begin
@@ -1095,6 +1107,15 @@ af4 = NeuralFoilAF(kulfan.upper_weights, kulfan.lower_weights, kulfan.leading_ed
 @test_throws ErrorException NeuralFoilAF(zeros(6), zeros(6), 0.0, 0.0)
 @test_throws ErrorException NeuralFoilAF(zeros(8), zeros(6), 0.0, 0.0)
 @test_throws ErrorException NeuralFoilAF(zeros(6), zeros(8), 0.0, 0.0)
+
+# once NeuralFoil is loaded, a wrong call is just a wrong call
+e = try
+    NeuralFoilAF("naca4412")
+catch err
+    err
+end
+@test e isa MethodError
+@test !occursin("using NeuralFoil", sprint(showerror, e))
 
 
 # --- evaluation -----
