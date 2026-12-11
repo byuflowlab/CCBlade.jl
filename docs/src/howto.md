@@ -945,6 +945,26 @@ The post-stall model does not include rotational stall delay.  A rotation correc
 
 Each solve of a section calls NeuralFoil about a dozen times, so a solve of the 17 sections above (the tip section is not solved) calls it about 200 times, and NeuralFoil is nearly all of the cost.  With the default "xlarge" network a call takes about 0.1 ms, and a solve of the rotor about 25 ms (on an Apple M1 Ultra).  The smallest network, "xxsmall", is about 2.5 times faster, and the largest, "xxxlarge", about 11 times slower.  Tabulating the same model beforehand with `afeval` is only much faster as an [`AlphaAF`](@ref), at a single Reynolds number: a solve of the rotor then takes about 0.03 ms.  An [`AlphaReAF`](@ref) or [`AlphaReMachAF`](@ref) fits its splines again at each evaluation, and with them (tables of 279 angles of attack by 13 Reynolds numbers, by 3 Mach numbers for the AlphaReMachAF) the solve took 12 ms and 39 ms.
 
+### Derivatives
+
+NeuralFoil is differentiable with ForwardDiff, so [Computing Derivatives](@ref) works as before for the geometry and operating point.  Derivatives with respect to the Kulfan parameters are also available, by building the airfoil from them inside the function being differentiated.  When the Kulfan parameters are differentiated together with other inputs, pass `implicitad_option=false` to `solve`: ImplicitAD differentiates the solver only with respect to the geometry and operating point, not with respect to values inside the airfoil.
+
+```@example nf
+import ForwardDiff
+
+function thrust(kulfan)
+    afk = NeuralFoilAF(kulfan[1:8], kulfan[9:16], kulfan[17], kulfan[18]; net_cache=af.net)
+    sectionsk = Section.(r, chord, theta, Ref(afk))
+    op = simple_op.(5.0, Omega, r, rho; mu=mu)
+    outputs = solve.(Ref(rotor), sectionsk, op)
+    T, Q = thrusttorque(rotor, sectionsk, outputs)
+    return T
+end
+
+kulfan = [af.kulfan.upper_weights; af.kulfan.lower_weights; af.kulfan.leading_edge_weight; af.kulfan.TE_thickness]
+dTdkulfan = ForwardDiff.gradient(thrust, kulfan)
+```
+
 
 
 

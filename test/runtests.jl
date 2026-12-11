@@ -1332,4 +1332,46 @@ for J in [0.0, 0.1, 0.2, 0.3, 0.4, 0.5]
     @test isapprox(CQ, CQtable, rtol=3e-3)
 end
 
+
+# --- derivatives -----
+
+nr = length(r)
+Vinf = 10.0
+
+function nfwrapper(xgeom, kulfanx; implicitad_option=true)
+    chordx = xgeom[1:nr]
+    thetax = xgeom[nr+1:2*nr]
+    Vinfx = xgeom[2*nr+1]
+    Omegax = xgeom[2*nr+2]
+
+    afx = NeuralFoilAF(kulfanx[1:8], kulfanx[9:16], kulfanx[17], kulfanx[18]; net_cache=net)
+    sectionsx = Section.(r, chordx, thetax, Ref(afx))
+    opsx = simple_op.(Vinfx, Omegax, r, rho; mu=mu)
+    outputsx = solve.(Ref(rotor), sectionsx, opsx; implicitad_option=implicitad_option)
+
+    T, Q = thrusttorque(rotor, sectionsx, outputsx)
+    return [T; Q]
+end
+
+kulfanvec = [kulfan.upper_weights; kulfan.lower_weights; kulfan.leading_edge_weight; kulfan.TE_thickness]
+xgeom = [chord; theta; Vinf; Omega]
+ngeom = length(xgeom)
+
+# geometry and operating point
+geomwrapper(xg) = nfwrapper(xg, kulfanvec)
+Jgeom = ForwardDiff.jacobian(geomwrapper, xgeom)
+J2 = FiniteDiff.finite_difference_jacobian(geomwrapper, xgeom, Val{:central})
+@test maximum(abs.(Jgeom - J2) ./ maximum(abs.(J2), dims=2)) < 1e-4
+
+# Kulfan parameters (in the airfoil, so passed through the solver)
+kulfanwrapper(k) = nfwrapper(xgeom, k)
+Jkulfan = ForwardDiff.jacobian(kulfanwrapper, kulfanvec)
+J2 = FiniteDiff.finite_difference_jacobian(kulfanwrapper, kulfanvec, Val{:central}; relstep=1e-7, absstep=1e-7)  # TE thickness is small
+@test maximum(abs.(Jkulfan - J2) ./ maximum(abs.(J2), dims=2)) < 1e-4
+
+# both at once: ImplicitAD differentiates the solve with respect to the geometry only, so bypass it
+J = ForwardDiff.jacobian(xa -> nfwrapper(xa[1:ngeom], xa[ngeom+1:end]; implicitad_option=false), [xgeom; kulfanvec])
+@test isapprox(J[:, 1:ngeom], Jgeom, rtol=1e-8)
+@test isapprox(J[:, ngeom+1:end], Jkulfan, rtol=1e-8)
+
 end
