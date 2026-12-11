@@ -1100,6 +1100,7 @@ af = NeuralFoilAF(kulfan; net_cache=net)
 @test NeuralFoilAF(kulfan).net.weights == net.weights  # "xlarge" by default
 @test (af.n_crit, af.xtr_upper, af.xtr_lower) == (9.0, 1.0, 1.0)
 @test (af.scale, af.alpha_offset) == (1.0, 0.0)
+@test af.post_stall
 
 af4 = NeuralFoilAF(kulfan.upper_weights, kulfan.lower_weights, kulfan.leading_edge_weight[1], kulfan.TE_thickness[1];
     net_cache=net)
@@ -1149,7 +1150,7 @@ evenpoints = [x y][[1:81; 81:161], :]
 alpha = [-12.0, -5.0, 0.0, 4.0, 10.0, 16.0]
 Re = [1e5, 1e6]
 for kw in [(; net_cache=net), (; n_crit=5.0, xtr_upper=0.3, xtr_lower=0.7, model_size="xxsmall")]
-    afraw = NeuralFoilAF(kulfan; kw...)
+    afraw = NeuralFoilAF(kulfan; post_stall=false, kw...)
     outputs = get_aero_from_kulfan_parameters(kulfan, alpha, Re; kw...)
     for j = 1:length(Re), i = 1:length(alpha)
         cl, cd = afeval(afraw, alpha[i]*pi/180, Re[j], 0.0)
@@ -1169,6 +1170,93 @@ for a in [-0.2, 0.1]
     @test isapprox(cl, clown/0.8, rtol=1e-14)
     @test isapprox(cd, cdown/0.8, rtol=1e-14)
 end
+
+# the post-stall blend on its own, against AeroSandbox's (4.2.10, Airfoil.get_aero_from_neuralfoil with
+# include_360_deg_effects) blend of the same fixed attached-flow coefficients, cl = 0.9 and cd = 0.03, in place of
+# NeuralFoil's: alpha (deg), Re, cl, cd
+post_stall_blend = Base.get_extension(CCBlade, :CCBladeNeuralFoilExt).post_stall_blend
+blendref = [
+    0.0  5e4   8.999976861512621e-01   2.999990273459930e-02
+    5.0  5e4   8.999692445069891e-01   3.000003953974427e-02
+   17.0  5e4   8.760649841661530e-01   3.867667243958390e-02
+   20.0  5e4   8.479924482735419e-01   1.007891606356253e-01
+   23.0  5e4   8.834876245307471e-01   3.152197123219870e-01
+   25.0  5e4   9.302320775250856e-01   4.543029392885609e-01
+   45.0  5e4   1.121126855830839e+00   1.229487362356905e+00
+   90.0  5e4   9.000000000000011e-02   2.088500367826978e+00
+  135.0  5e4  -9.983731313930075e-01   1.234013109526775e+00
+  180.0  5e4   2.942091470271601e-16   8.500367826978055e-03
+   -5.0  5e4   8.999490368562055e-01   3.000003953974427e-02
+  -17.0  5e4   7.093697561940353e-01   3.867667243958390e-02
+  -20.0  5e4   5.200755172645816e-02   1.007891606356253e-01
+  -23.0  5e4  -6.689223648909356e-01   3.152197123219870e-01
+  -25.0  5e4  -8.682307253259054e-01   4.543029392885609e-01
+  -45.0  5e4  -1.121126751831371e+00   1.229487362356905e+00
+ -135.0  5e4   9.983731313930075e-01   1.234013109526775e+00
+  380.0  5e4   8.479924482735419e-01   1.007891606356253e-01
+ -340.0  5e4   8.479924482735419e-01   1.007891606356253e-01
+    0.0  1e6   8.999976861512621e-01   2.999985652364246e-02
+    5.0  1e6   8.999692445069891e-01   2.999985914315404e-02
+   17.0  1e6   8.760649841661530e-01   3.860631177031461e-02
+   20.0  1e6   8.479924482735419e-01   1.002173457905325e-01
+   23.0  1e6   8.834876245307471e-01   3.127638401214262e-01
+   25.0  1e6   9.302320775250856e-01   4.509449809734186e-01
+   45.0  1e6   1.121126855830839e+00   1.225656079922048e+00
+   90.0  1e6   9.000000000000011e-02   2.084669084349153e+00
+  135.0  1e6  -9.983731313930075e-01   1.230181826048950e+00
+  180.0  1e6   2.942091470271601e-16   4.669084349153429e-03
+   -5.0  1e6   8.999490368562055e-01   2.999985914315404e-02
+  -17.0  1e6   7.093697561940353e-01   3.860631177031461e-02
+  -20.0  1e6   5.200755172645816e-02   1.002173457905325e-01
+  -23.0  1e6  -6.689223648909356e-01   3.127638401214262e-01
+  -25.0  1e6  -8.682307253259054e-01   4.509449809734186e-01
+  -45.0  1e6  -1.121126751831371e+00   1.225656079922048e+00
+ -135.0  1e6   9.983731313930075e-01   1.230181826048950e+00
+  380.0  1e6   8.479924482735419e-01   1.002173457905325e-01
+ -340.0  1e6   8.479924482735419e-01   1.002173457905325e-01
+]
+for i = 1:size(blendref, 1)
+    cl, cd = post_stall_blend(0.9, 0.03, blendref[i, 1], blendref[i, 2])
+    @test isapprox(cl, blendref[i, 3], rtol=1e-12, atol=1e-12)
+    @test isapprox(cd, blendref[i, 4], rtol=1e-12)
+end
+
+# and odd in alpha for lift
+for a in [17.0, 25.0, 45.0]
+    cl, cd = post_stall_blend(0.9, 0.03, a, 1e6)
+    clminus, cdminus = post_stall_blend(-0.9, 0.03, -a, 1e6)
+    @test isapprox(clminus, -cl, rtol=1e-12)
+    @test isapprox(cdminus, cd, rtol=1e-12)
+end
+
+# attached, NeuralFoil's coefficients are nearly unchanged
+cl, cd = afeval(af, 4*pi/180, 1e6, 0.0)
+clraw, cdraw = afeval(NeuralFoilAF(kulfan; post_stall=false, net_cache=net), 4*pi/180, 1e6, 0.0)
+@test isapprox(cl, clraw, rtol=1e-4)
+@test isapprox(cd, cdraw, rtol=1e-4)
+
+# separated, the post-stall model alone: a flat plate's drag at 90 deg, lift odd and drag even in alpha
+cl, cd = afeval(af, pi/2, 1e6, 0.0)
+@test isapprox(cd, 2.08 + 0.074/1e6^0.2, rtol=1e-10)
+for a in [60, 90, 150]*pi/180
+    clplus, cdplus = afeval(af, a, 1e6, 0.0)
+    clminus, cdminus = afeval(af, -a, 1e6, 0.0)
+    @test isapprox(clminus, -clplus, atol=1e-10)
+    @test isapprox(cdminus, cdplus, rtol=1e-10)
+end
+
+# periodic in alpha
+for a in [-0.3, 0.3, pi]
+    @test all(isapprox.(afeval(af, a + 2*pi, 1e6, 0.0), afeval(af, a, 1e6, 0.0), rtol=1e-12))
+    @test all(isapprox.(afeval(af, a - 2*pi, 1e6, 0.0), afeval(af, a, 1e6, 0.0), rtol=1e-12))
+end
+
+# and without jumps: in 0.1 deg steps through stall and the blend, where the steepest change, 0.035, is NeuralFoil's
+# own negative stall, and in 1 deg steps elsewhere
+alphasweep = [-180:1:-36; -35:0.1:35; 36:1:180]*pi/180
+clcdsweep = [afeval(af, a, 1e6, 0.0) for a in alphasweep]
+@test maximum(abs.(diff(first.(clcdsweep)))) < 0.05
+@test maximum(abs.(diff(last.(clcdsweep)))) < 0.05
 
 
 # --- rotor (APC thin electric 10 x 5 from the tutorial) -----
@@ -1211,5 +1299,37 @@ T, Q = thrusttorque(rotor, sectionsnorm, solve.(Ref(rotor), sectionsnorm, ops))
 Town, Qown = thrusttorque(rotor, sectionsown, solve.(Ref(rotor), sectionsown, ops))
 @test isapprox(T, Town, rtol=1e-10)
 @test isapprox(Q, Qown, rtol=1e-10)
+
+# the same airfoil tabulated, over the Reynolds numbers the sections see
+alphatable = [-180:5:-35; -34:1:-26; -25:0.5:25; 26:1:34; 35:5:180] * pi/180
+Retable = [range(1e4, 7e4, step=5e3);]
+cltable = zeros(length(alphatable), length(Retable))
+cdtable = zeros(length(alphatable), length(Retable))
+for j = 1:length(Retable), i = 1:length(alphatable)
+    cltable[i, j], cdtable[i, j] = afeval(af, alphatable[i], Retable[j], 0.0)
+end
+aftable = AlphaReAF(alphatable, Retable, cltable, cdtable)
+
+sections = Section.(r, chord, theta, Ref(af))
+sectionstable = Section.(r, chord, theta, Ref(aftable))
+
+for J in [0.0, 0.1, 0.2, 0.3, 0.4, 0.5]
+    Vinf = J * D * n
+    ops = simple_op.(Vinf, Omega, r, rho; mu=mu)
+
+    outputs = solve.(Ref(rotor), sections, ops)
+    @test all(outputs.W .> 0)  # every section converged
+
+    outputstable = solve.(Ref(rotor), sectionstable, ops)
+    T, Q = thrusttorque(rotor, sections, outputs)
+    Ttable, Qtable = thrusttorque(rotor, sectionstable, outputstable)
+    eff, CT, CQ = nondim(T, Q, Vinf, Omega, rho, rotor, "propeller")
+    efftable, CTtable, CQtable = nondim(Ttable, Qtable, Vinf, Omega, rho, rotor, "propeller")
+
+    @test 0.0 < CT < 0.1
+    @test 0.0 < CQ*2*pi < 0.05
+    @test isapprox(CT, CTtable, rtol=3e-3)
+    @test isapprox(CQ, CQtable, rtol=3e-3)
+end
 
 end

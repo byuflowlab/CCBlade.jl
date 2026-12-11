@@ -484,6 +484,9 @@ NeuralFoil takes an airfoil normalized to put its leading edge at (0, 0) and its
 If the airfoil had to be turned or scaled to normalize it, `alpha_offset` and `scale` say how,
 and NeuralFoil's results are referred back to the section's angle of attack and chord.
 
+NeuralFoil is only trained up to moderate angles of attack, so by default its coefficients are blended into a
+model of the flow past stall, valid from ``-\\pi`` to ``\\pi`` (see [NeuralFoil Airfoils](@ref)).
+
 **Arguments**
 - `upper_weights::Vector{Float64}`: Kulfan weights of the upper surface (length 8)
 - `lower_weights::Vector{Float64}`: Kulfan weights of the lower surface (length 8)
@@ -505,6 +508,7 @@ or
 - `xtr_lower::Float64`: forced transition location on the lower surface, x/c (default 1.0)
 - `scale::Float64`: factor the airfoil, in units of the section's chord, was scaled by to make its chord 1 (default 1.0): NeuralFoil is run at a Reynolds number of `Re/scale`, and its lift and drag coefficients are divided by `scale`
 - `alpha_offset::Float64`: angle (rad) the airfoil was turned counterclockwise to bring its trailing edge to (1, 0) (default 0.0): NeuralFoil is run at an angle of attack of `alpha + alpha_offset`
+- `post_stall::Bool`: if true (default), blend into the post-stall model past about 20 degrees; if false, use NeuralFoil alone at all angles
 - `net_cache::NeuralFoil.NetParameters`: network parameters to share between airfoils; loaded for `model_size` if not given
 """
 struct NeuralFoilAF{TK, TN, TF} <: AFType
@@ -515,6 +519,7 @@ struct NeuralFoilAF{TK, TN, TF} <: AFType
     xtr_lower::TF
     scale::TF
     alpha_offset::TF
+    post_stall::Bool
 end
 
 #####################################

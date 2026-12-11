@@ -1,5 +1,10 @@
 #=
 NeuralFoil airfoils for CCBlade.  Loaded when both CCBlade and NeuralFoil are loaded.
+
+The post-stall model follows AeroSandbox (Airfoil.get_aero_from_neuralfoil with include_360_deg_effects),
+which NeuralFoil's author uses with it: NeuralFoil's coefficients are blended into those of
+Truong, V. K., "An analytical model for airfoil aerodynamic characteristics over the entire 360 deg angle of
+attack range," J. Renewable Sustainable Energy, 12, 033303, 2020. doi:10.1063/1.5126055
 =#
 
 module CCBladeNeuralFoilExt
@@ -17,6 +22,7 @@ function CCBlade.NeuralFoilAF(kulfan_parameters::KulfanParameters;
         xtr_lower=1.0,
         scale=1.0,
         alpha_offset=0.0,
+        post_stall=true,
         net_cache=nothing,
     )
 
@@ -46,6 +52,7 @@ function CCBlade.NeuralFoilAF(kulfan_parameters::KulfanParameters;
         TF(xtr_lower),
         TF(scale),
         TF(alpha_offset),
+        post_stall,
     )
 end
 
@@ -106,9 +113,64 @@ function CCBlade.afeval(af::NeuralFoilAF, alpha, Re, Mach)
     cl = outputs.cl[1]
     cd = outputs.cd[1]
 
+    if af.post_stall
+        cl, cd = post_stall_blend(cl, cd, alpha_deg, Re)
+    end
+
     # forces per span are the same: refer the coefficients to the section's chord
     cl /= af.scale
     cd /= af.scale
+
+    return cl, cd
+end
+
+
+"""
+(private) Lift and drag coefficients of a fully separated airfoil from Truong (2020), with the
+coefficients Truong gives for the NACA 0012.  alpha in degrees.
+"""
+function post_stall_coefficients(alpha_deg)
+
+    sa = sind(alpha_deg)
+    ca = cosd(alpha_deg)
+
+    # normal force
+    cd90 = 2.08 + 8.36e-2*ca + 4.06e-1*ca^2
+    cn = cd90*sa
+
+    # tangential force
+    ct = (9.00e-2 - 1.78e-1*ca - 2.98e-1*ca^3)*sa^2
+
+    # rotate to wind axes
+    cl = cn*ca + ct*sa
+    cd = cn*sa - ct*ca
+
+    return cl, cd
+end
+
+
+"""
+(private) Blend NeuralFoil's coefficients into the post-stall model past +/- 20 degrees, as AeroSandbox does.
+alpha in degrees.
+"""
+function post_stall_blend(cl, cd, alpha_deg, Re)
+
+    # the blend is not periodic in alpha: take it in [-180, 180)
+    absalpha = abs(mod(alpha_deg + 180, 360) - 180)
+
+    # a smooth max of (alpha - 20, -20 - alpha) in degrees, -20 + log(2 cosh(alpha)), written to not overflow
+    separated = (-20 + absalpha + log1p(exp(-2*absalpha))) / 3
+
+    # weight of the separated flow: 0.5 at 20 degrees, 0.12 at 17, 0.88 at 23
+    w = (tanh(separated) + 1)/2
+
+    cl_sep, cd_sep = post_stall_coefficients(alpha_deg)
+
+    # turbulent flat plate skin friction keeps the separated drag positive at 0 and 180 degrees
+    cf = 0.074/abs(Re)^0.2
+
+    cl = w*cl_sep + (1 - w)*cl
+    cd = exp(w*log(cd_sep + cf) + (1 - w)*log(cd))  # blended in log space
 
     return cl, cd
 end

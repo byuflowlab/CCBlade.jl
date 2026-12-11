@@ -768,6 +768,58 @@ The keyword arguments of `NeuralFoilAF` select the network size (`model_size`, f
 
 NeuralFoil takes an airfoil normalized to put its leading edge at the origin and its trailing edge at (1, 0).  An airfoil that had to be turned or scaled to normalize it before its Kulfan parameters were fit (one whose chord line, from leading edge to trailing edge, is not the line the section's twist is measured from, or is not the section's chord long) keeps the section's twist and chord with the keyword arguments `alpha_offset`, the angle (rad) it was turned counterclockwise, and `scale`, the factor it was scaled by.  NeuralFoil is then run at an angle of attack of ``\alpha`` + `alpha_offset` and a Reynolds number of ``Re``/`scale`, and its coefficients, which refer to the normalized airfoil's chord, are divided by `scale` to refer to the section's.  These are the `rotation_angle` (in degrees, where `alpha_offset` is in radians) and the `scale_factor` that [AeroSandbox](https://github.com/peterdsharpe/AeroSandbox)'s `Airfoil.normalize` returns.
 
+### Range of validity
+
+NeuralFoil's training covers moderate angles of attack: for this airfoil at a Reynolds number of 50,000, its analysis confidence is 0.80 at 15 degrees, 0.86 at 20, 0.19 at 25, and 0 at 30.  Beyond that its outputs are not meaningful (for example, a drag coefficient of 0.04 at 90 degrees), yet the solver needs the full range from ``-\pi`` to ``\pi``: at the root, in hover, at low advance ratios, and while bracketing the inflow angle.  As with tabulated data extended by [`viterna`](@ref), the coefficients are therefore carried past stall.  `NeuralFoilAF` follows the approach of [AeroSandbox](https://github.com/peterdsharpe/AeroSandbox), which NeuralFoil's author uses with it: NeuralFoil's coefficients are blended into those of the 360 degree model of Truong[^1], with its coefficients for the NACA 0012.  The blend weight is
+```math
+w = \frac{1}{2}\left(1 + \tanh\left(\frac{\ln\left(e^{\alpha - 20} + e^{-\alpha - 20}\right)}{3}\right)\right)
+```
+with ``\alpha`` in degrees: 0.5 at 20 degrees, 0.12 at 17, 0.88 at 23, and below 0.002 within 10.  Lift is blended linearly and drag logarithmically,
+```math
+c_l = w\, c_{l,sep} + (1 - w)\, c_{l,NF} \qquad c_d = \left(c_{d,sep} + c_f\right)^w c_{d,NF}^{1-w}
+```
+where ``c_f = 0.074/Re^{1/5}`` is the skin friction of a turbulent flat plate, which keeps the separated drag positive at 0 and 180 degrees.  Unlike an extrapolation from the data at stall, the blend is smooth in angle of attack, Reynolds number, and the airfoil's shape, which keeps the residual well behaved and its derivatives continuous.  Passing `post_stall=false` uses NeuralFoil alone at all angles.
+
+```julia
+using PyPlot
+
+alpha = range(-pi, pi, length=361)
+afraw = NeuralFoilAF(af.kulfan; post_stall=false, net_cache=af.net)
+clcd = [afeval(af, a, 5e4, 0.0) for a in alpha]
+clcdraw = [afeval(afraw, a, 5e4, 0.0) for a in alpha]
+
+figure()
+plot(alpha*180/pi, first.(clcd), color="#3F90DA", label="post_stall=true (default)")
+plot(alpha*180/pi, first.(clcdraw), color="#BD1F01", dashes=(6, 4), label="post_stall=false (NeuralFoil alone)")
+xlim(-180, 180)
+xticks(-180:45:180)
+ylim(-1.5, 2.0)
+xlabel(L"\alpha" * " (deg)")
+ylabel(L"c_l")
+grid(color="#cccccc", linewidth=0.4)
+legend(loc="upper left", handlelength=3.5)
+savefig("nf-cl.svg")
+
+figure()
+plot(alpha*180/pi, last.(clcd), color="#3F90DA", label="post_stall=true (default)")
+plot(alpha*180/pi, last.(clcdraw), color="#BD1F01", dashes=(6, 4), label="post_stall=false (NeuralFoil alone)")
+xlim(-180, 180)
+xticks(-180:45:180)
+ylim(0.0, 2.5)
+xlabel(L"\alpha" * " (deg)")
+ylabel(L"c_d")
+grid(color="#cccccc", linewidth=0.4)
+legend(loc="upper left", handlelength=3.5)
+savefig("nf-cd.svg")
+```
+
+![](nf-cl.svg)
+![](nf-cd.svg)
+
+The post-stall model does not include rotational stall delay.  A rotation correction such as [`DuSeligEggers`](@ref) can still be applied on the fly through the `rotation` argument of [`Rotor`](@ref).  NeuralFoil is incompressible, so `NeuralFoilAF` ignores Mach number; a correction can likewise be applied with the `mach` argument (e.g., `PrandtlGlauert()`).
+
+[^1]: Truong, V. K., "An analytical model for airfoil aerodynamic characteristics over the entire 360 deg angle of attack range," Journal of Renewable and Sustainable Energy, Vol. 12, 033303, 2020. doi:10.1063/1.5126055
+
 
 
 
