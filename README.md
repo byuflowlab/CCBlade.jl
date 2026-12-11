@@ -15,6 +15,7 @@
 - Glauert/Buhl empirical region for high thrust turbines
 - Convenience functions for inflow with shear, precone, yaw, tilt, and azimuth
 - Can do airfoil corrections beforehand or on the fly (Mach, Reynolds, rotation)
+- Airfoil data can be computed on the fly from the airfoil's shape with [NeuralFoil](https://github.com/byuflowlab/NeuralFoil.jl) (optional)
 - Allows for flow reversals (negative inflow/rotation velocities)
 - Allows for a hover condition (only rotation, no inflow) and rotor locked (no rotation, only inflow)
 - Compatible with AD tools like ForwardDiff

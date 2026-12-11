@@ -10,8 +10,15 @@ Printf = "de0858da-6303-5e67-8744-51eddeeeb8d7"
 StructArrays = "09ab397b-f2b6-538f-b94a-2f83cf4a842a"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
+[weakdeps]
+NeuralFoil = "a796ede8-0982-4285-a2cf-116db6b737e1"
+
+[extensions]
+CCBladeNeuralFoilExt = "NeuralFoil"
+
 [compat]
 FLOWMath = "0.3, 0.4, 1"
 ImplicitAD = "0.3.1, 1"
+NeuralFoil = "0.1.1"
 StructArrays = "0.6.12, 0.7.1"
 julia = "1.10"

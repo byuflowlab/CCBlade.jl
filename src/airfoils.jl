@@ -2,7 +2,7 @@
 
 using Printf: @printf
 
-export afeval, AFType, SimpleAF, AlphaAF, AlphaMachAF, AlphaReAF, AlphaReMachAF
+export afeval, AFType, SimpleAF, AlphaAF, AlphaMachAF, AlphaReAF, AlphaReMachAF, NeuralFoilAF
 export read_AlphaAF, read_AlphaReAF, read_AlphaMachAF, read_AlphaReMachAF, write_af
 export mach_correction, MachCorrection, PrandtlGlauert
 export re_correction, ReCorrection, SkinFriction, LaminarSkinFriction, TurbulentSkinFriction
@@ -461,6 +461,65 @@ function write_af(filenames, af::AlphaReMachAF; radians=true)
     end
 
     return nothing
+end
+
+# ---------------
+
+"""
+    NeuralFoilAF(upper_weights, lower_weights, leading_edge_weight, TE_thickness; kwargs...)
+    NeuralFoilAF(kulfan_parameters::NeuralFoil.KulfanParameters; kwargs...)
+    NeuralFoilAF(coordinates::AbstractMatrix; kwargs...)
+
+Airfoil whose lift and drag are computed by [NeuralFoil](https://github.com/byuflowlab/NeuralFoil.jl) instead of interpolated from a table.
+NeuralFoil is called at each angle of attack the solver tries, at the section's Reynolds number
+(which CCBlade, as for any airfoil, computes from the inflow velocity without induction).
+The airfoil is given by its shape: the Kulfan (CST) parameters NeuralFoil takes.
+Normalized coordinates can be given instead, and are fit with Kulfan parameters by NeuralFoil.
+Available after `using NeuralFoil` (a package extension, so NeuralFoil is not a dependency of CCBlade).
+
+NeuralFoil is incompressible: Mach number is ignored (use the `mach` correction in [`Rotor`](@ref) if needed).
+The Reynolds number comes from `rho`, `mu`, and the chord, so `mu` must be set in the [`OperatingPoint`](@ref).
+
+NeuralFoil takes an airfoil normalized to put its leading edge at (0, 0) and its trailing edge at (1, 0).
+If the airfoil had to be turned or scaled to normalize it, `alpha_offset` and `scale` say how,
+and NeuralFoil's results are referred back to the section's angle of attack and chord.
+
+NeuralFoil is only trained up to moderate angles of attack, so by default its coefficients are blended into a
+model of the flow past stall, valid from ``-\\pi`` to ``\\pi`` (see [NeuralFoil Airfoils](@ref)).
+
+**Arguments**
+- `upper_weights::Vector{Float64}`: Kulfan weights of the upper surface (length 8)
+- `lower_weights::Vector{Float64}`: Kulfan weights of the lower surface (length 8)
+- `leading_edge_weight::Float64`: Kulfan leading edge modification weight
+- `TE_thickness::Float64`: trailing edge thickness, normalized by chord
+
+or
+
+- `kulfan_parameters::NeuralFoil.KulfanParameters`: the four inputs above
+
+or
+
+- `coordinates::AbstractMatrix`: [x y] airfoil coordinates, counterclockwise from the upper surface trailing edge, normalized as NeuralFoil's fit takes them: an odd number of points with the leading edge in the middle at (0, 0), and the trailing edge (midway between the first and last points) at (1, 0), within 0.001 (otherwise the fit is of another airfoil, and `NeuralFoilAF` warns)
+
+**Keyword Arguments**
+- `model_size::String`: NeuralFoil model size: "xxsmall", "xsmall", "small", "medium", "large", "xlarge" (default), "xxlarge", or "xxxlarge"
+- `n_crit::Float64`: critical amplification factor of the e^n transition model (default 9.0)
+- `xtr_upper::Float64`: forced transition location on the upper surface, x/c (default 1.0)
+- `xtr_lower::Float64`: forced transition location on the lower surface, x/c (default 1.0)
+- `scale::Float64`: factor the airfoil, in units of the section's chord, was scaled by to make its chord 1 (default 1.0): NeuralFoil is run at a Reynolds number of `Re/scale`, and its lift and drag coefficients are divided by `scale`
+- `alpha_offset::Float64`: angle (rad) the airfoil was turned counterclockwise to bring its trailing edge to (1, 0) (default 0.0): NeuralFoil is run at an angle of attack of `alpha + alpha_offset`
+- `post_stall::Bool`: if true (default), blend into the post-stall model past about 20 degrees; if false, use NeuralFoil alone at all angles
+- `net_cache::NeuralFoil.NetParameters`: network parameters to share between airfoils; loaded for `model_size` if not given
+"""
+struct NeuralFoilAF{TK, TN, TF} <: AFType
+    kulfan::TK  # NeuralFoil.KulfanParameters
+    net::TN  # NeuralFoil.NetParameters
+    n_crit::TF
+    xtr_upper::TF
+    xtr_lower::TF
+    scale::TF
+    alpha_offset::TF
+    post_stall::Bool
 end
 
 #####################################

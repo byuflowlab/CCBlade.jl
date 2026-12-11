@@ -24,6 +24,15 @@ export solve, thrusttorque, nondim
 
 include("airfoils.jl")  # all the code related to airfoil data
 
+# NeuralFoilAF's constructors are in a package extension: say how to load it.
+function __init__()
+    Base.Experimental.register_error_hint(MethodError) do io, exc, argtypes, kwargs
+        if exc.f === NeuralFoilAF && isnothing(Base.get_extension(CCBlade, :CCBladeNeuralFoilExt))
+            print(io, "\nNeuralFoilAF needs NeuralFoil.jl.  Load it with `using NeuralFoil` (install it with `] add NeuralFoil`).")
+        end
+    end
+end
+
 # --------- structs -------------
 
 """
